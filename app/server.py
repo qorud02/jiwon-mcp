@@ -12,7 +12,12 @@ mcp = FastMCP("지원금 비서", host="0.0.0.0", port=int(os.environ.get("PORT"
               instructions=("대한민국 정부·지자체의 혜택과 창업·중소기업 지원사업을 공식 공개 데이터로 찾고, 이용자 조건과 요건을 항목별로 대조합니다. "
                             "모든 결과에 출처와 기준 시각을 붙입니다. 자격을 확정하지 않으며, 모르는 조건은 '확인 필요'로 남깁니다. "
                             "나이·지역·업력 같은 조건을 모르면 추측하지 말고 이용자에게 물어보세요."))
-RO = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
+__version__ = "1.0.1"
+mcp._mcp_server.version = __version__  # 레지스트리·마켓에 등록한 버전과 같게 서버 정보에 표시
+
+
+def RO(title: str) -> ToolAnnotations:
+    return ToolAnnotations(title=title, readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
 Age = Annotated[int | None, Field(description="만 나이", ge=0, le=120)]
 Statuses = Annotated[list[str] | None, Field(description="해당하는 특성. 예: 근로자, 구직자, 대학생, 임산부, 농업인, 1인가구, 한부모, 다자녀, 무주택, 예비창업자, 영업중, 음식업, 제조업")]
 
@@ -27,7 +32,7 @@ def _benefit_row(s: dict) -> dict:
             "신청기한": s.get("신청기한"), "신청방법": (s.get("신청방법") or "")[:120], "원문": s.get("상세조회URL")}
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="정부 혜택 찾기 (Find government benefits)", annotations=RO("정부 혜택 찾기 (Find government benefits)"))
 async def search_benefits(
     keyword: Annotated[str | None, Field(description="찾는 혜택 낱말. 예: 청년, 월세, 출산, 소상공인, 창업")] = None,
     region: Annotated[str | None, Field(description="거주 시도 또는 시군구. 예: 부산, 부산광역시 남구")] = None,
@@ -61,7 +66,7 @@ async def search_benefits(
     return _wrap("gov24", out[:limit], 검색어=keyword, 지역=region, 후보수=len(rows))
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="혜택 상세 보기 (Benefit details)", annotations=RO("혜택 상세 보기 (Benefit details)"))
 async def get_benefit_detail(service_id: Annotated[str, Field(description="search_benefits가 준 서비스ID")]) -> dict:
     """혜택 한 건의 상세: 지원 내용, 대상, 선정 기준, 신청 방법과 기한, 구비 서류, 문의처, 온라인 신청 주소, 근거 법령."""
     d = await S.gov24("serviceDetail", {"서비스ID::EQ": service_id}, per_page=1, ttl=21600)
@@ -73,7 +78,7 @@ async def get_benefit_detail(service_id: Annotated[str, Field(description="searc
     return _wrap("gov24", [{k: rows[0].get(k) for k in keep if rows[0].get(k)}])
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="혜택 자격 대조 (Check benefit eligibility)", annotations=RO("혜택 자격 대조 (Check benefit eligibility)"))
 async def check_benefit_eligibility(service_id: Annotated[str, Field(description="서비스ID")], age: Age = None,
                                     gender: Annotated[str | None, Field(description="남 또는 여")] = None,
                                     income_band: Annotated[int | None, Field(ge=1, le=5, description="중위소득 구간 1~5")] = None,
@@ -100,7 +105,7 @@ async def _notices(keyword: str | None):
     return items, mode
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="창업 지원사업 찾기 (Find startup programs)", annotations=RO("창업 지원사업 찾기 (Find startup programs)"))
 async def search_startup_programs(
     keyword: Annotated[str | None, Field(description="공고명 낱말. 예: 창업패키지, 사업화, 글로벌, R&D")] = None,
     region: Annotated[str | None, Field(description="기업 소재 시도. 예: 부산")] = None,
@@ -121,7 +126,7 @@ async def search_startup_programs(
     return _wrap("kstartup", out[:limit], 검색어=keyword, 전체=len(items), **extra)
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="마감 임박 공고 (Upcoming deadlines)", annotations=RO("마감 임박 공고 (Upcoming deadlines)"))
 async def upcoming_deadlines(days: Annotated[int, Field(description="오늘부터 며칠 안에 마감하는 공고를 볼지", ge=1, le=60)] = 14,
                              keyword: Annotated[str | None, Field(description="공고명 낱말")] = None,
                              region: Annotated[str | None, Field(description="시도. 예: 부산")] = None) -> dict:
@@ -146,7 +151,7 @@ async def upcoming_deadlines(days: Annotated[int, Field(description="오늘부�
     return _wrap("kstartup", out[:30], 기간=f"오늘부터 {days}일", 포함_출처=["K-Startup"] + (["기업마당"] if S._key("BIZINFO_KEY") else []))
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="기업 일괄 대조 (Batch-match companies)", annotations=RO("기업 일괄 대조 (Batch-match companies)"))
 async def match_companies(
     companies: Annotated[list[dict], Field(description="기업 목록(최대 30곳). 각 항목: name(기업명), region(시도), business_years(업력 햇수) 또는 is_pre_founder, founder_age(대표자 만 나이)", max_length=30)],
     keyword: Annotated[str | None, Field(description="공고명 낱말로 좁히기")] = None,
@@ -171,7 +176,7 @@ async def match_companies(
     return _wrap("kstartup", table, 대조한_공고수=len(items))
 
 
-@mcp.tool(annotations=RO)
+@mcp.tool(title="데이터 연결 상태 (Service status)", annotations=RO("데이터 연결 상태 (Service status)"))
 async def service_status() -> dict:
     """데이터 출처별 연결 상태와 마지막 확인 시각. 결과가 비었거나 이상할 때 먼저 확인한다."""
     return {"기준 시각": now_kst(), "출처": S.SRC, "상태": S.health or "아직 호출 기록 없음",

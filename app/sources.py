@@ -6,7 +6,8 @@ import httpx
 from .rules import now_kst
 
 GOV24 = "https://api.odcloud.kr/api/gov24/v3"
-KSTARTUP = "https://apis.data.go.kr/B552735/kisedKstartupService01/getAnnouncementInformation01"
+# 2026-11-25 창업진흥원이 02 버전으로 이전(01은 신규 키를 받지 않음)
+KSTARTUP = "https://apis.data.go.kr/B552735/kisedKstartupService02/getAnnouncementInformation02"
 KSTARTUP_RSS = "https://www.k-startup.go.kr/web/contents/rss/bizpbanc-ongoing.do"
 BIZINFO = "https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do"
 SRC = {"gov24": "행정안전부 대한민국 공공서비스(혜택) 정보 (공공데이터포털)",
@@ -76,7 +77,7 @@ async def gov24_conditions(service_id: str) -> dict:
     return (d.get("data") or [{}])[0]
 
 
-async def kstartup(cond: dict | None = None, per_page: int = 100) -> tuple[list[dict], str]:
+async def kstartup(cond: dict | None = None, per_page: int = 300) -> tuple[list[dict], str]:
     """모집 중 창업지원 공고. API가 막히면 공식 RSS로 내려간다(자격 필드 없음)."""
     p = {"page": 1, "perPage": per_page, "returnType": "json", "serviceKey": _key("DATA_GO_KR_KEY"), "cond[rcrt_prgs_yn::EQ]": "Y"}
     for k, v in (cond or {}).items():
