@@ -1,18 +1,32 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.unicupcompany/jiwon-biseo",
-  "title": "지원금 비서 (Korea Benefits & Grants)",
-  "description": "Korean government benefits and startup support programs from official open data.",
+  "title": "Korea Grants & Benefits Finder (지원금 비서)",
+  "description": "Find Korean government grants, startup programs and benefits; check eligibility from official data",
   "websiteUrl": "https://unicupcompany.com/services/jiwon-biseo",
-  "version": "1.0.1",
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://jiwon-mcp-109240962161.asia-northeast3.run.app/mcp"
-    }
+  "version": "1.1.0",
+  "icons": [
+    {"src": "https://unicupcompany.com/icons/jiwon-biseo-512.png", "mimeType": "image/png", "sizes": ["512x512"]},
+    {"src": "https://unicupcompany.com/icons/jiwon-biseo-128.png", "mimeType": "image/png", "sizes": ["128x128"]}
   ],
-  "repository": {
-    "url": "https://github.com/qorud02/jiwon-mcp",
-    "source": "github"
+  "remotes": [
+    {"type": "streamable-http", "url": "https://jiwon-mcp-109240962161.asia-northeast3.run.app/mcp"}
+  ],
+  "repository": {"url": "https://github.com/qorud02/jiwon-mcp", "source": "github"},
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "publisher": "Unicup Company Co., Ltd. (Seoul, Korea)",
+      "contact": "info@unicupcompany.com",
+      "categories": ["government", "finance", "startups", "public-data"],
+      "keywords": ["Korea", "South Korea", "government grants", "startup support", "K-Startup", "bizinfo", "public benefits", "eligibility check", "지원사업", "정부지원금", "창업지원", "보조금", "공공서비스"],
+      "languages": ["ko", "en"],
+      "auth": "none",
+      "readOnly": true,
+      "tools": ["search_benefits", "get_benefit_detail", "check_benefit_eligibility", "search_startup_programs", "upcoming_deadlines", "match_companies", "service_status"],
+      "dataSources": ["Ministry of the Interior and Safety public service API (data.go.kr)", "KISED K-Startup announcements (data.go.kr)", "Bizinfo SME support programs (bizinfo.go.kr)"],
+      "privacyPolicy": "https://unicupcompany.com/privacy/jiwon-biseo",
+      "termsOfService": "https://unicupcompany.com/terms/jiwon-biseo",
+      "demoVideo": "https://unicupcompany.com/videos/jiwon-biseo-demo.mp4"
+    }
   }
 }
