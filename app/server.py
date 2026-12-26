@@ -12,7 +12,7 @@ mcp = FastMCP("지원금 비서", host="0.0.0.0", port=int(os.environ.get("PORT"
               instructions=("대한민국 정부·지자체의 혜택과 창업·중소기업 지원사업을 공식 공개 데이터로 찾고, 이용자 조건과 요건을 항목별로 대조합니다. "
                             "모든 결과에 출처와 기준 시각을 붙입니다. 자격을 확정하지 않으며, 모르는 조건은 '확인 필요'로 남깁니다. "
                             "나이·지역·업력 같은 조건을 모르면 추측하지 말고 이용자에게 물어보세요."))
-__version__ = "1.0.1"
+__version__ = "1.1.1"
 mcp._mcp_server.version = __version__  # 레지스트리·마켓에 등록한 버전과 같게 서버 정보에 표시
 
 
@@ -32,6 +32,10 @@ def _benefit_row(s: dict) -> dict:
             "신청기한": s.get("신청기한"), "신청방법": (s.get("신청방법") or "")[:120], "원문": s.get("상세조회URL")}
 
 
+def _source_text(s: dict) -> str:
+    return " ".join(str(s.get(k) or "") for k in ("서비스명", "지원대상", "선정기준"))
+
+
 @mcp.tool(title="정부 혜택 찾기 (Find government benefits)", annotations=RO("정부 혜택 찾기 (Find government benefits)"))
 async def search_benefits(
     keyword: Annotated[str | None, Field(description="찾는 혜택 낱말. 예: 청년, 월세, 출산, 소상공인, 창업")] = None,
@@ -42,7 +46,7 @@ async def search_benefits(
     statuses: Statuses = None,
     limit: Annotated[int, Field(ge=1, le=20)] = 8,
 ) -> dict:
-    """정부·지자체 혜택(보조금24 수록 약 1만 건)을 찾아, 이용자 조건과 요건을 항목별(충족/미충족/확인 필요)로 대조해 돌려준다.
+    """지원금 비서의 혜택 검색 도구. 정부·지자체 혜택(보조금24 수록 약 1만 건)을 찾아, 이용자 조건과 요건을 항목별(충족/미충족/확인 필요)로 대조해 돌려준다.
     받을 수 있는 지원금·수당·바우처를 물을 때 쓴다. 지역을 주면 중앙부처 혜택과 그 지역 혜택만 남긴다."""
     cond = {"서비스명::LIKE": keyword} if keyword else {}
     data = await S.gov24("serviceList", cond, per_page=120 if keyword else 200)
@@ -59,16 +63,16 @@ async def search_benefits(
     conds = await asyncio.gather(*(S.gov24_conditions(r["서비스ID"]) for r in rows), return_exceptions=True)
     out = []
     for r, c in zip(rows, conds):
-        v = check_benefit(c if isinstance(c, dict) else {}, age, gender, income_band, statuses)
+        v = check_benefit(c if isinstance(c, dict) else {}, age, gender, income_band, statuses, _source_text(r))
         out.append({**_benefit_row(r), "판정": v["판정"], "요건 대조": v["항목별"]})
     order = {"충족": 0, "확인 필요": 1, "미충족": 2}
-    out.sort(key=lambda x: order[x["판정"]])
+    out.sort(key=lambda x: (order[x["판정"]], sum(q["결과"] == "확인 필요" for q in x["요건 대조"])))
     return _wrap("gov24", out[:limit], 검색어=keyword, 지역=region, 후보수=len(rows))
 
 
 @mcp.tool(title="혜택 상세 보기 (Benefit details)", annotations=RO("혜택 상세 보기 (Benefit details)"))
 async def get_benefit_detail(service_id: Annotated[str, Field(description="search_benefits가 준 서비스ID")]) -> dict:
-    """혜택 한 건의 상세: 지원 내용, 대상, 선정 기준, 신청 방법과 기한, 구비 서류, 문의처, 온라인 신청 주소, 근거 법령."""
+    """지원금 비서의 혜택 상세 도구. 혜택 한 건의 상세: 지원 내용, 대상, 선정 기준, 신청 방법과 기한, 구비 서류, 문의처, 온라인 신청 주소, 근거 법령."""
     d = await S.gov24("serviceDetail", {"서비스ID::EQ": service_id}, per_page=1, ttl=21600)
     rows = d.get("data") or []
     if not rows:
@@ -83,11 +87,21 @@ async def check_benefit_eligibility(service_id: Annotated[str, Field(description
                                     gender: Annotated[str | None, Field(description="남 또는 여")] = None,
                                     income_band: Annotated[int | None, Field(ge=1, le=5, description="중위소득 구간 1~5")] = None,
                                     statuses: Statuses = None) -> dict:
-    """혜택 한 건의 요건을 이용자 조건과 한 줄씩 대조한다. 정보가 없는 항목은 '확인 필요'로 두고 무엇을 물어야 하는지 알려 준다."""
+    """지원금 비서의 자격 대조 도구. 혜택 한 건의 요건을 이용자 조건과 한 줄씩 대조한다. 정보가 없는 항목은 '확인 필요'로 두고 무엇을 물어야 하는지 알려 준다."""
     c = await S.gov24_conditions(service_id)
     if not c:
         return _wrap("gov24", [], 메시지="이 서비스는 구조화된 지원조건이 없습니다. get_benefit_detail의 지원대상·선정기준 원문을 확인해 주세요.")
-    return _wrap("gov24", [{"서비스ID": service_id, "서비스명": c.get("서비스명"), **check_benefit(c, age, gender, income_band, statuses)}])
+    try:
+        d = ((await S.gov24("serviceDetail", {"서비스ID::EQ": service_id}, per_page=1, ttl=21600)).get("data") or [{}])[0]
+    except Exception:  # noqa: BLE001
+        d = {}
+    if not d:  # 원문을 못 읽으면 '제한 없음'을 확인할 수 없으므로 충족으로 단정하지 않는다
+        v = check_benefit(c, age, gender, income_band, statuses)
+        v["판정"] = "확인 필요" if v["판정"] == "충족" else v["판정"]
+        return _wrap("gov24", [{"서비스ID": service_id, "서비스명": c.get("서비스명"), **v, "주의": "지원대상 원문을 불러오지 못했습니다. 원문을 확인해 주세요."}])
+    v = check_benefit(c, age, gender, income_band, statuses, _source_text(d))
+    origin = {k + " 원문": str(d[k])[:600] for k in ("지원대상", "선정기준") if d.get(k)}
+    return _wrap("gov24", [{"서비스ID": service_id, "서비스명": c.get("서비스명"), **origin, **v}])
 
 
 def _notice_row(n: dict) -> dict:
@@ -114,7 +128,7 @@ async def search_startup_programs(
     founder_age: Age = None,
     limit: Annotated[int, Field(ge=1, le=20)] = 8,
 ) -> dict:
-    """지금 모집 중인 창업지원사업 공고(K-Startup)를 찾아 업력·대표자 연령·지역·접수 기간을 항목별로 대조한다. 마감이 가까운 순으로 준다."""
+    """지원금 비서의 창업 지원사업 검색 도구. 지금 모집 중인 창업지원사업 공고(K-Startup)를 찾아 업력·대표자 연령·지역·접수 기간을 항목별로 대조한다. 마감이 가까운 순으로 준다."""
     items, mode = await _notices(keyword)
     out = []
     for n in items:
@@ -130,7 +144,7 @@ async def search_startup_programs(
 async def upcoming_deadlines(days: Annotated[int, Field(description="오늘부터 며칠 안에 마감하는 공고를 볼지", ge=1, le=60)] = 14,
                              keyword: Annotated[str | None, Field(description="공고명 낱말")] = None,
                              region: Annotated[str | None, Field(description="시도. 예: 부산")] = None) -> dict:
-    """마감이 임박한 지원사업 공고를 D-day 순으로 모은다(K-Startup + 기업마당). 놓치면 안 되는 마감을 챙길 때 쓴다."""
+    """지원금 비서의 마감 알림 도구. 마감이 임박한 지원사업 공고를 D-day 순으로 모은다(K-Startup + 기업마당). 놓치면 안 되는 마감을 챙길 때 쓴다."""
     ks, mode = await _notices(keyword)
     out = [{**_notice_row(n), "출처": "K-Startup"} for n in ks]
     try:
@@ -157,7 +171,7 @@ async def match_companies(
     keyword: Annotated[str | None, Field(description="공고명 낱말로 좁히기")] = None,
     per_company: Annotated[int, Field(ge=1, le=10)] = 5,
 ) -> dict:
-    """여러 기업을 모집 중 창업지원 공고와 한 번에 대조해 매칭표를 만든다. 창업보육센터·지자체 담당자가 입주기업 전체를 챙길 때 쓴다.
+    """지원금 비서의 기업 일괄 대조 도구. 여러 기업을 모집 중 창업지원 공고와 한 번에 대조해 매칭표를 만든다. 창업보육센터·지자체 담당자가 입주기업 전체를 챙길 때 쓴다.
     기업마다 요건을 충족한 공고와 '확인 필요' 공고를 마감 순으로 준다."""
     items, mode = await _notices(keyword)
     if mode != "api":
@@ -178,9 +192,19 @@ async def match_companies(
 
 @mcp.tool(title="데이터 연결 상태 (Service status)", annotations=RO("데이터 연결 상태 (Service status)"))
 async def service_status() -> dict:
-    """데이터 출처별 연결 상태와 마지막 확인 시각. 결과가 비었거나 이상할 때 먼저 확인한다."""
+    """지원금 비서의 데이터 연결 상태 도구. 데이터 출처별 연결 상태와 마지막 확인 시각. 결과가 비었거나 이상할 때 먼저 확인한다."""
     return {"기준 시각": now_kst(), "출처": S.SRC, "상태": S.health or "아직 호출 기록 없음",
             "기업마당 연결": bool(S._key("BIZINFO_KEY")), "운영": "주식회사 유니컵컴퍼니 (문의 ceo@unicupcompany.com)", "개인정보": "입력 조건은 응답 생성에만 쓰고 저장하지 않습니다."}
+
+
+# OpenAI 앱 도메인 확인: 대시보드가 준 토큰을 환경변수 OPENAI_APPS_CHALLENGE 로 넣으면 그대로 돌려준다.
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
+
+@mcp.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
+async def openai_apps_challenge(request: Request) -> PlainTextResponse:
+    token = os.environ.get("OPENAI_APPS_CHALLENGE", "").strip()
+    return PlainTextResponse(token, status_code=200 if token else 404)
 
 
 app = mcp.streamable_http_app()
