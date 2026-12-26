@@ -6,6 +6,7 @@ from pydantic import Field
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from . import sources as S
+from . import web as W
 from .rules import NOTICE, check_benefit, check_startup, dday, last_day, now_kst, parse_day
 
 mcp = FastMCP("지원금 비서", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), stateless_http=True, json_response=True,
@@ -199,7 +200,31 @@ async def service_status() -> dict:
 
 # OpenAI 앱 도메인 확인: 대시보드가 준 토큰을 환경변수 OPENAI_APPS_CHALLENGE 로 넣으면 그대로 돌려준다.
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
+
+@mcp.custom_route("/", methods=["GET"])
+async def web_page(request: Request) -> HTMLResponse:
+    """AI 앱 없이 쓰는 웹 화면."""
+    return HTMLResponse(W.PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
+
+
+@mcp.custom_route("/api/benefits", methods=["POST"])
+async def web_benefits(request: Request) -> JSONResponse:
+    """웹 화면용 조회. 지역과 상황만 받는다. 나이는 화면에서만 견주고 서버로 보내지 않는다.
+    주소에 붙이면 서버 접속 기록에 남으므로 본문으로 받는다."""
+    try:
+        body = await request.json()
+        region, topic = str(body.get("region", "")), str(body.get("topic", ""))
+    except Exception:  # noqa: BLE001
+        region = topic = ""
+    if region not in W.REGIONS or topic not in W.TOPICS:
+        return JSONResponse({"error": "지역이나 상황 값이 올바르지 않습니다."}, status_code=400)
+    try:
+        found = await search_benefits(keyword=W.TOPICS[topic], region=region, limit=40)
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"error": "정부 데이터가 잠시 응답하지 않습니다. 조금 뒤에 다시 눌러 주세요."}, status_code=503)
+    return JSONResponse(W.payload(found["결과"]))
+
 
 @mcp.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
 async def openai_apps_challenge(request: Request) -> PlainTextResponse:

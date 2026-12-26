@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>지원금 비서: 받을 수 있는 정부 지원금 찾기</title>
+<meta name="description" content="사는 곳, 나이, 상황만 고르면 정부와 지자체 지원금을 찾아 줍니다. 가입 없이 무료이고 입력한 내용은 저장하지 않습니다.">
+<style>
+:root{--ink:#10201f;--soft:#4c5f5d;--line:#c9d6d3;--paper:#f3f7f6;--card:#ffffff;--main:#0a5a52;--mark:#ffe58a;--markink:#10201f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--ink:#e9f1ef;--soft:#adc0bc;--line:#33504b;--paper:#0d1716;--card:#142321;--main:#7fd8c8;--mark:#f2cf5b;color-scheme:dark}}
+:root[data-theme=light]{--ink:#10201f;--soft:#4c5f5d;--line:#c9d6d3;--paper:#f3f7f6;--card:#ffffff;--main:#0a5a52;--mark:#ffe58a;color-scheme:light}
+:root[data-theme=dark]{--ink:#e9f1ef;--soft:#adc0bc;--line:#33504b;--paper:#0d1716;--card:#142321;--main:#7fd8c8;--mark:#f2cf5b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 18px/1.65 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.wrap{max-width:880px;margin:0 auto;padding:0 20px}
+a{color:var(--main)}
+:focus-visible{outline:3px solid var(--main);outline-offset:3px;border-radius:4px}
+header{padding-top:24px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:17px}
+header b{font-weight:800}
+header span{color:var(--soft)}
+h1{margin:44px 0 0;font-size:clamp(17px,2.3vw,20px);font-weight:600;color:var(--soft)}
+.ask{margin:14px 0 0;font-size:clamp(30px,5.6vw,50px);line-height:1.62;font-weight:800;letter-spacing:-.035em}
+.ask label{white-space:nowrap}
+.ask select,.ask input{font:inherit;letter-spacing:inherit;color:var(--markink);background:var(--mark);border:0;border-radius:10px;padding:0 .28em;min-height:1.35em;line-height:1.35;cursor:pointer}
+.ask select{field-sizing:content;max-width:100%}
+.ask input{width:2.3em;text-align:center;cursor:text;-moz-appearance:textfield}
+.ask input::-webkit-inner-spin-button{appearance:none}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sum{margin:52px 0 0;padding-bottom:16px;border-bottom:3px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline;gap:8px 20px;flex-wrap:wrap}
+.sum h2{margin:0;font-size:clamp(23px,3.4vw,30px);line-height:1.35;font-weight:800;letter-spacing:-.03em}
+.sum p{margin:0;font-size:16px;color:var(--soft)}
+ul{list-style:none;margin:0;padding:0}
+li{border-bottom:1px solid var(--line);padding:24px 0}
+li h3{margin:0;font-size:21px;line-height:1.45;font-weight:700;letter-spacing:-.02em}
+.what{margin:6px 0 0}
+.meta{margin:8px 0 0;font-size:16px;color:var(--soft)}
+.need{margin:10px 0 0;font-size:16px}
+.need mark{background:none;color:inherit;font-weight:700}
+li details{margin-top:10px}
+summary{cursor:pointer;font-weight:700;color:var(--main);min-height:44px;display:inline-flex;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:.5em;height:.5em;margin-left:.55em;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-.13em) rotate(45deg)}
+details[open]>summary::after{transform:translateY(.13em) rotate(225deg)}
+dl{margin:4px 0 0;display:grid;grid-template-columns:5.6em minmax(0,1fr);gap:8px 14px;font-size:17px}
+dt{color:var(--soft)}dd{margin:0}
+.group{margin-top:26px}
+.group>summary{font-size:19px;color:var(--ink)}
+.group li h3{font-size:19px}
+.note{margin:22px 0 0;padding:18px 20px;background:var(--card);border-radius:12px;font-size:17px}
+.more{margin-top:22px;min-height:54px;width:100%;border:2px solid var(--ink);border-radius:12px;background:transparent;color:var(--ink);font-family:inherit;font-weight:700;font-size:18px;cursor:pointer}
+.med{margin:72px 0 0;background:var(--card);border-radius:18px;padding:clamp(24px,4.4vw,44px)}
+.med h2{margin:0;font-size:clamp(25px,3.8vw,34px);line-height:1.35;font-weight:800;letter-spacing:-.035em}
+.med p{margin:14px 0 0}
+.med label{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:26px;font-size:20px;font-weight:700}
+.med input{font-family:inherit;font-weight:800;font-size:28px;line-height:1.2;color:var(--markink);background:var(--mark);border:0;border-radius:10px;width:5em;min-height:56px;padding:0 14px;text-align:right}
+.tbl{overflow-x:auto;margin-top:22px}
+table{width:100%;min-width:430px;border-collapse:collapse;font-size:18px;font-variant-numeric:tabular-nums}
+th,td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{color:var(--soft);font-size:16px}
+td:last-child{font-weight:800}
+.fine{font-size:16px;color:var(--soft)}
+footer{margin:64px 0 56px;font-size:16px;color:var(--soft)}
+footer p{margin:8px 0 0}
+@media (max-width:520px){dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><b>지원금 비서</b><span>가입 없음, 무료</span></header>
+<main>
+<h1>노란 칸을 바꾸면 받을 수 있는 정부 지원금을 찾아 드립니다</h1>
+<form class="ask" id="f" onsubmit="return false">
+<label><span class="vh">사는 곳</span><select id="region"></select>에 사는</label>
+<label><span class="vh">나이</span><input id="age" type="number" inputmode="numeric" min="0" max="120" value="45">살,</label>
+<label><span class="vh">상황</span><select id="topic">
+<option value="shop">가게를 합니다</option>
+<option value="job">일자리를 찾습니다</option>
+<option value="young">청년 지원을 찾습니다</option>
+<option value="baby">아이가 태어났습니다</option>
+<option value="medical">병원비가 부담됩니다</option>
+<option value="senior">부모님 것을 찾습니다</option>
+</select></label>
+</form>
+
+<div class="sum"><h2 id="head" aria-live="polite">찾는 중입니다</h2><p id="asof"></p></div>
+<ul id="list"></ul>
+<div id="rest"></div>
+
+<section class="med" aria-labelledby="mh">
+<h2 id="mh">작년 병원비, 돌려받을 돈이 있는지 보세요</h2>
+<p>건강보험은 한 해에 내가 낼 병원비의 한도를 소득에 따라 정해 둡니다. 한도를 넘게 냈다면 넘은 만큼 돌려받습니다. 2025년에 병원에 다닌 226만 명이 대상이고, 한 사람 평균 약 136만 원입니다.</p>
+<label for="paid">2025년에 낸 병원비 <input id="paid" type="text" inputmode="numeric" value="400" autocomplete="off"> 만 원</label>
+<div class="tbl"><table>
+<thead><tr><th scope="col">소득 수준</th><th scope="col">한 해 한도</th><th scope="col">돌려받을 돈</th></tr></thead>
+<tbody id="caps"></tbody></table></div>
+<p class="fine">소득 수준은 건강보험료로 정하고 1분위가 가장 낮습니다. 비급여, 선별급여, 임플란트, 2인실과 3인실 입원료는 병원비에서 빼고 계산합니다. 요양병원에 120일 넘게 입원했다면 한도가 다릅니다.</p>
+<p><a href="https://www.nhis.or.kr" target="_blank" rel="noopener">국민건강보험공단</a>에 로그인하거나 1577-1000으로 전화하면 내 금액을 확인하고 신청할 수 있습니다. 3년이 지나면 받을 수 없습니다.</p>
+</section>
+</main>
+<footer>
+<p>여기 나온 결과는 자격을 확정하는 판정이 아닙니다. 신청하기 전에 공식 안내에서 조건을 확인하세요.</p>
+<p>자료: 행정안전부 대한민국 공공서비스(혜택) 정보. 고른 내용은 저장하지 않고, 나이는 이 화면 밖으로 보내지 않습니다.</p>
+<p>만든 곳: <a href="https://unicupcompany.com" target="_blank" rel="noopener">주식회사 유니컵컴퍼니</a>, info@unicupcompany.com</p>
+</footer>
+</div>
+<script>
+const SNAPSHOT=/*SNAPSHOT*/null/*END*/;
+const REGIONS=['서울','부산','대구','인천','광주','대전','울산','세종','경기','강원','충북','충남','전북','전남','경북','경남','제주'];
+const START_AGE={shop:45,job:29,young:27,baby:33,medical:45,senior:70};
+const CAPS=[['1분위',89],['2~3분위',110],['4~5분위',170],['6~7분위',320],['8분위',437],['9분위',525],['10분위',826]];
+const FIRST=8;
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let ageTouched=false,data=null,all=false,turn=0;
+
+for(const r of REGIONS){if(SNAPSHOT&&!SNAPSHOT.data[r+'/shop'])continue;const o=el('option','',r);o.value=r;$('region').append(o)}
+if(SNAPSHOT)$('f').after(el('p','meta','시안이라 서울과 부산만 넣었습니다. 공개하면 17개 시도가 모두 나옵니다.'));
+$('region').value='부산';
+
+// 고른 글자 길이에 칸을 맞춘다(field-sizing을 모르는 브라우저용)
+function fit(){if(CSS.supports('field-sizing','content'))return;for(const id of['region','topic']){const s=$(id),m=el('span','',s.selectedOptions[0].text);m.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font:'+getComputedStyle(s).font;document.body.append(m);s.style.width=`calc(${m.offsetWidth}px + 1.35em)`;m.remove()}}
+
+function row(c){
+  const li=el('li');li.append(el('h3','',c.name));
+  li.append(el('p','what',c.sum));
+  li.append(el('p','meta',[c.org,c.loan?'대출·보증':c.cash?'돈으로 지원':'서비스로 지원','신청: '+c.when].join(' | ')));
+  const need=[];if(c.lo!=null&&!(c.lo<=0&&c.hi>=100))need.push(c.hi>=100?`만 ${c.lo}세 이상`:`만 ${c.lo}~${c.hi}세`);need.push(...c.ask.map(a=>a.replace('대상 구간: ','')));
+  if(need.length){const p=el('p','need','조건: ');p.append(el('mark','',need.join(', ')));li.append(p)}
+  const d=el('details'),dl=el('dl');d.append(el('summary','','받는 사람과 신청 방법'));
+  for(const[k,v]of[['받는 사람',c.who],['내용',c.what===c.sum?'':c.what],['신청 방법',c.how]])if(v){dl.append(el('dt','',k),el('dd','',v))}
+  const a=el('a','','공식 안내 열기');a.href=c.url;a.target='_blank';a.rel='noopener';const dd=el('dd');dd.append(a);dl.append(el('dt','','신청하는 곳'),dd);
+  d.append(dl);li.append(d);return li}
+
+function group(title,items,label){if(!items.length)return;const d=el('details','group');d.append(el('summary','',`${title} ${items.length}개`));const u=el('ul');
+  for(const c of items){const li=row(c);if(label){const t=label(c);if(t)li.prepend(el('p','meta',t))}u.append(li)}d.append(u);$('rest').append(d)}
+
+function draw(){
+  const age=$('age').value===''?null:+$('age').value,main=[],some=[],old=[],no=[];
+  for(const c of data.items){
+    const child=c.hi!=null&&c.hi<=19&&age!=null&&age>19,miss=age!=null&&c.lo!=null&&(age<c.lo||age>c.hi);
+    if(c.closed)old.push(c);else if(c.special||child)some.push({...c,special:c.special||'아이가 있는 집'});else if(miss)no.push(c);else main.push(c)}
+  $('head').textContent=main.length?`확인해 볼 지원금 ${main.length}개`:'이 나이에 맞는 지원금을 찾지 못했습니다';
+  $('asof').textContent=data.asOf.replace(' KST','')+' 기준';
+  const shown=all?main:main.slice(0,FIRST);$('list').replaceChildren(...shown.map(row));$('rest').replaceChildren();
+  if(main.length>shown.length){const b=el('button','more',`${main.length-shown.length}개 더 보기`);b.type='button';b.onclick=()=>{all=true;draw()};$('rest').append(b)}
+  if(!main.length)$('rest').append(el('p','note','나이는 지원금을 받을 분을 기준으로 넣어 주세요. 부모님 지원금을 찾는다면 부모님 나이를 넣습니다.'));
+  group('해당하는 분만 받는 지원금',some,c=>c.special);group('나이가 맞지 않는 지원금',no);group('접수 기간이 지난 지원금',old,()=>'해마다 다시 여는 곳이 많습니다. 다음 접수 시기를 공식 안내에서 확인하세요.')}
+
+async function load(){
+  fit();
+  const region=$('region').value,topic=$('topic').value,me=++turn;all=false;
+  if(SNAPSHOT){data={asOf:SNAPSHOT.asOf,items:SNAPSHOT.data[region+'/'+topic]||[]};return draw()}
+  $('head').textContent='찾는 중입니다';
+  try{const r=await fetch('/api/benefits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({region,topic})}),j=await r.json();if(me!==turn)return;if(!r.ok)throw Error(j.error);data=j;draw()}
+  catch(e){if(me!==turn)return;$('head').textContent='지금은 찾을 수 없습니다';$('list').replaceChildren();$('rest').replaceChildren(el('p','note',e.message||'잠시 뒤에 다시 시도해 주세요.'))}}
+
+function caps(){const n=+($('paid').value.replace(/[^\d]/g,'')||0);$('caps').replaceChildren(...CAPS.map(([k,v])=>{const tr=el('tr');const th=el('th','',k);th.scope='row';tr.append(th,el('td','',v.toLocaleString()+'만 원'),el('td','',n>v?(n-v).toLocaleString()+'만 원':'없음'));return tr}))}
+
+$('region').onchange=load;
+$('topic').onchange=()=>{if(!ageTouched)$('age').value=START_AGE[$('topic').value];load()};
+$('age').oninput=()=>{ageTouched=true;if(data)draw()};
+$('paid').oninput=caps;
+addEventListener('resize',fit);
+caps();load();
+</script>
+</body>
+</html>
