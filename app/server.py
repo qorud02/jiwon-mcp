@@ -232,6 +232,15 @@ async def openai_apps_challenge(request: Request) -> PlainTextResponse:
     return PlainTextResponse(token, status_code=200 if token else 404)
 
 
+# Glama 소유 확인: 비밀값이 아닌 공개 확인 글자다. 지우면 소유 확인이 풀린다.
+GLAMA_CLAIM = {"$schema": "https://glama.ai/mcp/schemas/connector.json", "claim": "glama_claim_m50dIJPofUkbRR_gvVZ3hPkZc7ewOkhv"}
+
+
+@mcp.custom_route("/mcp/.well-known/glama.json", methods=["GET"])
+async def glama_claim(request: Request) -> JSONResponse:
+    return JSONResponse(GLAMA_CLAIM)
+
+
 app = mcp.streamable_http_app()
 
 if __name__ == "__main__":

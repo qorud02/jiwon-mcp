@@ -42,3 +42,8 @@ def test_routes(monkeypatch):
         raise RuntimeError
     monkeypatch.setattr(server, "search_benefits", down)
     assert client.post("/api/benefits", json={"region": "부산", "topic": "young"}).status_code == 503
+
+
+def test_glama_claim_is_public_json():
+    r = TestClient(server.app).get("/mcp/.well-known/glama.json", follow_redirects=False)
+    assert r.status_code == 200 and r.json() == server.GLAMA_CLAIM
