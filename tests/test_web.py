@@ -1,8 +1,11 @@
+import json
 from datetime import date
+from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 from app import server, web
 
+SERVER_JSON = Path(__file__).resolve().parents[1] / "server.json"
 DAY = date(2026, 12, 26)
 ROW = {"서비스ID": "1", "서비스명": "(마포구)청년 면접정장 대여사업", "소관기관": "서울특별시 마포구", "지원유형": "현금", "요약": "면접정장 무상 대여",
        "지원대상": "○ 지원대상 : 마포구 구직청년", "지원내용": "면접정장 무상 대여(2박3일)", "신청기한": "상시신청", "신청방법": "기타 온라인신청||직접입력", "원문": "https://www.gov.kr/x",
@@ -47,3 +50,14 @@ def test_routes(monkeypatch):
 def test_glama_claim_is_public_json():
     r = TestClient(server.app).get("/mcp/.well-known/glama.json", follow_redirects=False)
     assert r.status_code == 200 and r.json() == server.GLAMA_CLAIM
+
+
+def test_server_card_matches_the_running_server():
+    client = TestClient(server.app)
+    r = client.get("/mcp/server-card", headers={"accept": "application/mcp-server-card+json"})
+    card = r.json()
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/mcp-server-card+json")
+    assert r.headers["access-control-allow-origin"] == "*"
+    assert card["version"] == server.mcp._mcp_server.version == json.loads(SERVER_JSON.read_text(encoding="utf-8"))["version"]
+    assert len(card["description"]) <= 100
+    assert client.get("/mcp/server-card", headers={"if-none-match": r.headers["etag"]}).status_code == 304

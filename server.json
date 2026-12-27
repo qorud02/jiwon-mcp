@@ -4,7 +4,7 @@
   "title": "Korea Grants & Benefits Finder (지원금 비서)",
   "description": "Find Korean government grants, startup programs and benefits; check eligibility from official data",
   "websiteUrl": "https://unicupcompany.com/services/jiwon-biseo",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "icons": [
     {"src": "https://unicupcompany.com/icons/jiwon-biseo-512.png", "mimeType": "image/png", "sizes": ["512x512"]},
     {"src": "https://unicupcompany.com/icons/jiwon-biseo-128.png", "mimeType": "image/png", "sizes": ["128x128"]}

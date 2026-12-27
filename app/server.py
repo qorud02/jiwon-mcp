@@ -1,9 +1,10 @@
 """지원금 비서 MCP 서버 (주식회사 유니컵컴퍼니). 공식 공개 데이터만 쓰고, 이용자 입력은 저장하지 않는다."""
 from __future__ import annotations
-import asyncio, os
+import asyncio, hashlib, json, os
 from typing import Annotated
 from pydantic import Field
 from mcp.server.fastmcp import FastMCP
+from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
 from mcp.types import ToolAnnotations
 from . import sources as S
 from . import web as W
@@ -200,7 +201,7 @@ async def service_status() -> dict:
 
 # OpenAI 앱 도메인 확인: 대시보드가 준 토큰을 환경변수 OPENAI_APPS_CHALLENGE 로 넣으면 그대로 돌려준다.
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 @mcp.custom_route("/", methods=["GET"])
 async def web_page(request: Request) -> HTMLResponse:
@@ -239,6 +240,34 @@ GLAMA_CLAIM = {"$schema": "https://glama.ai/mcp/schemas/connector.json", "claim"
 @mcp.custom_route("/mcp/.well-known/glama.json", methods=["GET"])
 async def glama_claim(request: Request) -> JSONResponse:
     return JSONResponse(GLAMA_CLAIM)
+
+
+# MCP 명함(SEP-2127): 연결하기 전에 무엇을 하는 서버인지 읽는 공개 문서. 버전은 위 __version__ 하나만 고치면 함께 바뀐다.
+SERVER_CARD = {
+    "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+    "name": "com.unicupcompany/jiwon-biseo",
+    "version": __version__,
+    "title": "Korea Grants & Benefits (지원금 비서)",
+    "description": "Find Korean government grants and benefits; check eligibility from official data",
+    "websiteUrl": "https://unicupcompany.com/services/jiwon-biseo",
+    "repository": {"url": "https://github.com/qorud02/jiwon-mcp", "source": "github"},
+    "icons": [{"src": "https://unicupcompany.com/icons/jiwon-biseo-512.png", "mimeType": "image/png", "sizes": ["512x512"]}],
+    "remotes": [{"type": "streamable-http", "url": "https://jiwon-mcp-109240962161.asia-northeast3.run.app/mcp",
+                 "supportedProtocolVersions": list(SUPPORTED_PROTOCOL_VERSIONS)}],
+}
+_CARD_BODY = json.dumps(SERVER_CARD, ensure_ascii=False).encode("utf-8")
+_CARD_HEADERS = {"ETag": '"' + hashlib.sha256(_CARD_BODY).hexdigest()[:16] + '"', "Cache-Control": "public, max-age=3600",
+                 "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET",
+                 "Access-Control-Allow-Headers": "Content-Type, If-None-Match", "Access-Control-Expose-Headers": "ETag"}
+
+
+@mcp.custom_route("/mcp/server-card", methods=["GET", "OPTIONS"])
+async def server_card(request: Request) -> Response:
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=_CARD_HEADERS)
+    if request.headers.get("if-none-match") == _CARD_HEADERS["ETag"]:
+        return Response(status_code=304, headers=_CARD_HEADERS)
+    return Response(_CARD_BODY, media_type="application/mcp-server-card+json", headers=_CARD_HEADERS)
 
 
 app = mcp.streamable_http_app()
