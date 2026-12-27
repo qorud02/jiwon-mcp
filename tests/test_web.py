@@ -61,3 +61,25 @@ def test_server_card_matches_the_running_server():
     assert card["version"] == server.mcp._mcp_server.version == json.loads(SERVER_JSON.read_text(encoding="utf-8"))["version"]
     assert len(card["description"]) <= 100
     assert client.get("/mcp/server-card", headers={"if-none-match": r.headers["etag"]}).status_code == 304
+
+
+def test_only_the_company_site_may_call_from_a_browser(monkeypatch):
+    async def fake(**_):
+        return {"결과": [ROW]}
+    monkeypatch.setattr(server, "search_benefits", fake)
+    client = TestClient(server.app)
+    body = {"region": "부산", "topic": "young"}
+    ok = client.post("/api/benefits", json=body, headers={"origin": "https://unicupcompany.com"})
+    assert ok.headers["access-control-allow-origin"] == "https://unicupcompany.com"
+    assert "access-control-allow-origin" not in client.post("/api/benefits", json=body, headers={"origin": "https://evil.example"}).headers
+    assert client.options("/api/benefits", headers={"origin": "https://unicupcompany.com"}).status_code == 204
+
+
+def test_ai_catalog_lists_the_running_server():
+    client = TestClient(server.app)
+    r = client.get("/.well-known/ai-catalog.json")
+    entry = r.json()["entries"][0]
+    assert r.headers["content-type"].startswith("application/ai-catalog+json")
+    assert client.get("/.well-known/ard.json").json() == r.json()
+    assert entry["version"] == server.__version__
+    assert sorted(entry["capabilities"]) == sorted(server.mcp._tool_manager._tools)

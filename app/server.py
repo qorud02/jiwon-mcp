@@ -209,6 +209,21 @@ async def web_page(request: Request) -> HTMLResponse:
     return HTMLResponse(W.PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=600"})
 
 
+# 회사 홈페이지의 지원금 찾기 화면(unicupcompany.com/grants/)에서 부르는 것만 허용한다.
+WEB_ORIGINS = ("https://unicupcompany.com", "https://www.unicupcompany.com")
+
+
+def _cors(request: Request) -> dict[str, str]:
+    origin = request.headers.get("origin", "")
+    return {"Access-Control-Allow-Origin": origin, "Vary": "Origin"} if origin in WEB_ORIGINS else {"Vary": "Origin"}
+
+
+@mcp.custom_route("/api/benefits", methods=["OPTIONS"])
+async def web_benefits_preflight(request: Request) -> Response:
+    return Response(status_code=204, headers={**_cors(request), "Access-Control-Allow-Methods": "POST",
+                                              "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400"})
+
+
 @mcp.custom_route("/api/benefits", methods=["POST"])
 async def web_benefits(request: Request) -> JSONResponse:
     """웹 화면용 조회. 지역과 상황만 받는다. 나이는 화면에서만 견주고 서버로 보내지 않는다.
@@ -219,12 +234,12 @@ async def web_benefits(request: Request) -> JSONResponse:
     except Exception:  # noqa: BLE001
         region = topic = ""
     if region not in W.REGIONS or topic not in W.TOPICS:
-        return JSONResponse({"error": "지역이나 상황 값이 올바르지 않습니다."}, status_code=400)
+        return JSONResponse({"error": "지역이나 상황 값이 올바르지 않습니다."}, status_code=400, headers=_cors(request))
     try:
         found = await search_benefits(keyword=W.TOPICS[topic], region=region, limit=40)
     except Exception:  # noqa: BLE001
-        return JSONResponse({"error": "정부 데이터가 잠시 응답하지 않습니다. 조금 뒤에 다시 눌러 주세요."}, status_code=503)
-    return JSONResponse(W.payload(found["결과"]))
+        return JSONResponse({"error": "정부 데이터가 잠시 응답하지 않습니다. 조금 뒤에 다시 눌러 주세요."}, status_code=503, headers=_cors(request))
+    return JSONResponse(W.payload(found["결과"]), headers=_cors(request))
 
 
 @mcp.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
@@ -259,6 +274,37 @@ _CARD_BODY = json.dumps(SERVER_CARD, ensure_ascii=False).encode("utf-8")
 _CARD_HEADERS = {"ETag": '"' + hashlib.sha256(_CARD_BODY).hexdigest()[:16] + '"', "Cache-Control": "public, max-age=3600",
                  "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET",
                  "Access-Control-Allow-Headers": "Content-Type, If-None-Match", "Access-Control-Expose-Headers": "ETag"}
+
+
+# 에이전트용 안내판: 이 주소를 먼저 두드리는 로봇이 있어 회사 홈페이지의 것과 같은 항목을 이 서버 몫만 돌려준다.
+AI_CATALOG = {
+    "specVersion": "0.9",
+    "host": {"displayName": "Unicup Company (주식회사 유니컵컴퍼니)", "identifier": "unicupcompany.com",
+             "documentationUrl": "https://unicupcompany.com/services/jiwon-biseo"},
+    "entries": [{
+        "@context": "https://agenticresourcediscovery.org/context/v1",
+        "identifier": "urn:air:unicupcompany.com:jiwon-biseo:mcp",
+        "displayName": "Jiwon Biseo: Korea grants and benefits (지원금 비서)",
+        "type": "application/mcp-server-card+json",
+        "url": SERVER_CARD["remotes"][0]["url"] + "/server-card",
+        "version": __version__,
+        "description": ("Read-only MCP server for Korean government grants, startup programs and personal benefits. Finds programs by region, "
+                        "age and situation, checks each requirement, and lists closing dates from official public data. No sign-in."),
+        "tags": ["korea", "government-grants", "benefits", "startup-support", "정부지원금", "지원사업", "보조금"],
+        "capabilities": ["search_benefits", "get_benefit_detail", "check_benefit_eligibility", "search_startup_programs",
+                         "upcoming_deadlines", "match_companies", "service_status"],
+        "representativeQueries": ["Which Korean government grants can a one-year-old software company in Busan apply for this month?",
+                                  "Find rent support for a 31-year-old living alone in Busan", "내가 받을 수 있는 정부 지원금 찾아줘",
+                                  "이번 달에 마감하는 창업 지원사업 알려줘", "Check whether I meet each requirement of a Korean benefit program"],
+    }],
+}
+
+
+@mcp.custom_route("/.well-known/ai-catalog.json", methods=["GET"])
+@mcp.custom_route("/.well-known/ard.json", methods=["GET"])
+async def ai_catalog(request: Request) -> Response:
+    return Response(json.dumps(AI_CATALOG, ensure_ascii=False), media_type="application/ai-catalog+json",
+                    headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=3600"})
 
 
 @mcp.custom_route("/mcp/server-card", methods=["GET", "OPTIONS"])
