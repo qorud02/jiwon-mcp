@@ -149,6 +149,51 @@ def dday(end: date | None, today: date | None = None) -> int | None:
     return None if end is None else (end - (today or datetime.now(KST).date())).days
 
 
+_D = r"(20\d{2})\s*[-./]?\s*(\d{1,2})\s*[-./]?\s*(\d{1,2})\s*\.?"
+_T = r"\s*(?:\([월화수목금토일]\))?\s*(?:\d{1,2}:\d{2})?\s*"
+_PERIOD = re.compile("^" + _D + _T + r"[~∼～–-]\s*(?:(20\d{2})\s*[-./]?\s*)?(\d{1,2})\s*[-./]?\s*(\d{1,2})\s*\.?" + _T + r"(?:까지)?$")
+
+
+def apply_period(s) -> tuple[date, date] | None:
+    """혜택 신청기한이 '시작일 ~ 마감일' 한 구간일 때만 날짜로 읽는다. 차수·예산 소진·상시처럼 다른 말이 섞이면 단정하지 않는다."""
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    if h := re.fullmatch(r"(20\d{2})년?\s*(상|하)반기", s):
+        y = int(h[1])
+        return (date(y, 1, 1), date(y, 6, 30)) if h[2] == "상" else (date(y, 7, 1), date(y, 12, 31))
+    m = _PERIOD.match(s)
+    if not m:
+        return None
+    y1, m1, d1, y2, m2, d2 = m.groups()
+    try:
+        a, b = date(int(y1), int(m1), int(d1)), date(int(y2 or y1), int(m2), int(d2))
+    except ValueError:
+        return None
+    return (a, b) if a <= b else None
+
+
+def with_period(v: dict, text, today: date | None = None) -> dict:
+    """요건 대조 결과에 접수 기간 줄을 더한다. 끝난 접수는 미충족, 아직 열리지 않은 접수는 확인 필요로 둔다."""
+    p = apply_period(text)
+    if not p:
+        return v
+    t = today or datetime.now(KST).date()
+    if t > p[1]:
+        row = ("접수 기간", NO, f"접수가 {p[1].isoformat()}에 끝남. 다음 모집은 소관기관에 확인")
+    elif t < p[0]:
+        row = ("접수 기간", ASK, f"아직 접수 전. {p[0].isoformat()}부터 {p[1].isoformat()}까지")
+    else:
+        row = ("접수 기간", OK, f"접수 중. 마감 {p[1].isoformat()} (D-{(p[1] - t).days})")
+    return {**v, **summarize([(r["요건"], r["결과"], r["근거"]) for r in v["항목별"]] + [row])}
+
+
+_BIG = re.compile(r"대.?중견기업[^.\n]{0,12}(추천|관심과 참여|참여 바랍니다)")
+
+
+def for_big_company(n: dict) -> bool:
+    """신청하는 쪽이 대·중견기업인 공고(협업 상대로만 나오는 공고는 빼고)."""
+    return bool(_BIG.search(f"{n.get('biz_pbanc_nm') or ''}\n{n.get('pbanc_ctnt') or ''}"))
+
+
 _YEARS = [("1년미만", 1), ("2년미만", 2), ("3년미만", 3), ("5년미만", 5), ("7년미만", 7), ("10년미만", 10)]
 
 
@@ -191,4 +236,6 @@ def check_startup(n: dict, business_years: float | None = None, is_pre_founder: 
         rows.append(("접수 기간", ASK, "마감일 표기 없음. 원문 확인 필요"))
     else:
         rows.append(("접수 기간", OK if d >= 0 else NO, f"마감 {end.isoformat()} (D{'-' if d >= 0 else '+'}{abs(d)})"))
+    if for_big_company(n):
+        rows.append(("신청 주체", ASK, "대·중견기업이 신청하는 공고로 보임. 원문 확인 필요"))
     return summarize(rows)

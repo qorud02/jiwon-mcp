@@ -8,7 +8,9 @@ from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
 from mcp.types import ToolAnnotations
 from . import sources as S
 from . import web as W
-from .rules import NOTICE, check_benefit, check_startup, dday, last_day, now_kst, parse_day
+from . import finder as F
+from . import agent as A2A
+from .rules import NOTICE, check_benefit, check_startup, dday, last_day, now_kst, parse_day, with_period
 
 mcp = FastMCP("지원금 비서", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), stateless_http=True, json_response=True,
               instructions=("대한민국 정부·지자체의 혜택과 창업·중소기업 지원사업을 공식 공개 데이터로 찾고, 이용자 조건과 요건을 항목별로 대조합니다. "
@@ -50,26 +52,35 @@ async def search_benefits(
 ) -> dict:
     """지원금 비서의 혜택 검색 도구. 정부·지자체 혜택(보조금24 수록 약 1만 건)을 찾아, 이용자 조건과 요건을 항목별(충족/미충족/확인 필요)로 대조해 돌려준다.
     받을 수 있는 지원금·수당·바우처를 물을 때 쓴다. 지역을 주면 중앙부처 혜택과 그 지역 혜택만 남긴다."""
-    cond = {"서비스명::LIKE": keyword} if keyword else {}
-    data = await S.gov24("serviceList", cond, per_page=120 if keyword else 200)
-    rows = data.get("data") or []
-    if keyword and len(rows) < 15:
+    ids = F.benefit_ids(keyword, region) if keyword else F.popular(region)
+    rows = [F.row(i) for i in ids] if ids else []
+    if not ids or not rows:
+        ids = None
+        cond = {"서비스명::LIKE": keyword} if keyword else {}
+        data = await S.gov24("serviceList", cond, per_page=120 if keyword else 200)
+        rows = data.get("data") or []
+    if keyword and not ids and len(rows) < 15:
         more = await S.gov24("serviceList", {"지원대상::LIKE": keyword}, per_page=80)
         seen = {r.get("서비스ID") for r in rows}
         rows += [r for r in (more.get("data") or []) if r.get("서비스ID") not in seen]
-    if region:
+    if region and not ids:
         r2 = region.strip()[:2]
         rows = [r for r in rows if r.get("소관기관유형") in ("중앙행정기관", "공공기관") or r2 in (r.get("소관기관명") or "")]
-    rows.sort(key=lambda r: -(int(r.get("조회수") or 0)))
+    if not ids:
+        rows.sort(key=lambda r: -(int(r.get("조회수") or 0)))
     rows = rows[:40]
-    conds = await asyncio.gather(*(S.gov24_conditions(r["서비스ID"]) for r in rows), return_exceptions=True)
+    conds = [F.conditions(i) for i in ids] if ids else await asyncio.gather(*(S.gov24_conditions(r["서비스ID"]) for r in rows), return_exceptions=True)
     out = []
     for r, c in zip(rows, conds):
         v = check_benefit(c if isinstance(c, dict) else {}, age, gender, income_band, statuses, _source_text(r))
+        v = with_period(v, r.get("신청기한"))
         out.append({**_benefit_row(r), "판정": v["판정"], "요건 대조": v["항목별"]})
     order = {"충족": 0, "확인 필요": 1, "미충족": 2}
-    out.sort(key=lambda x: (order[x["판정"]], sum(q["결과"] == "확인 필요" for q in x["요건 대조"])))
-    return _wrap("gov24", out[:limit], 검색어=keyword, 지역=region, 후보수=len(rows))
+    out.sort(key=lambda x: (order[x["판정"]], 0 if ids else sum(q["결과"] == "확인 필요" for q in x["요건 대조"])))
+    res = _wrap("gov24", out[:limit], 검색어=keyword, 지역=region, 후보수=len(rows))
+    if ids:
+        res["기준 시각"] = F.as_of()
+    return res
 
 
 @mcp.tool(title="혜택 상세 보기 (Benefit details)", annotations=RO("혜택 상세 보기 (Benefit details)"))
@@ -102,6 +113,7 @@ async def check_benefit_eligibility(service_id: Annotated[str, Field(description
         v["판정"] = "확인 필요" if v["판정"] == "충족" else v["판정"]
         return _wrap("gov24", [{"서비스ID": service_id, "서비스명": c.get("서비스명"), **v, "주의": "지원대상 원문을 불러오지 못했습니다. 원문을 확인해 주세요."}])
     v = check_benefit(c, age, gender, income_band, statuses, _source_text(d))
+    v = with_period(v, d.get("신청기한"))
     origin = {k + " 원문": str(d[k])[:600] for k in ("지원대상", "선정기준") if d.get(k)}
     return _wrap("gov24", [{"서비스ID": service_id, "서비스명": c.get("서비스명"), **origin, **v}])
 
@@ -112,6 +124,15 @@ def _notice_row(n: dict) -> dict:
             "지역": n.get("supt_regin"), "대상": n.get("aply_trgt"), "업력 조건": n.get("biz_enyy"), "연령 조건": n.get("biz_trgt_age"),
             "접수 시작": str(parse_day(n.get("pbanc_rcpt_bgng_dt")) or ""), "마감": str(end or ""), "D-day": dday(end),
             "요약": (n.get("pbanc_ctnt") or "")[:200], "원문": n.get("detl_pg_url")}
+
+
+SIDO = ("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주")
+
+
+def _sido(tags) -> str:
+    """기업마당 해시태그에는 분야와 기관 이름이 섞여 있어 시도 이름만 남긴다."""
+    found = [s for s in SIDO if s in str(tags or "")]
+    return "전국" if len(found) == len(SIDO) or (len(found) >= 16 and "전남광주" in str(tags)) else ",".join(found)
 
 
 async def _notices(keyword: str | None):
@@ -155,7 +176,7 @@ async def upcoming_deadlines(days: Annotated[int, Field(description="오늘부�
             if keyword and keyword not in name:
                 continue
             end = last_day(b.get("reqstBeginEndDe"))
-            out.append({"공고명": name, "주관": b.get("jrsdInsttNm"), "분야": b.get("pldirSportRealmLclasCodeNm"), "지역": b.get("hashtags"),
+            out.append({"공고명": name, "주관": b.get("jrsdInsttNm"), "분야": b.get("pldirSportRealmLclasCodeNm"), "지역": _sido(b.get("hashtags")),
                         "대상": b.get("trgetNm"), "마감": str(end or b.get("reqstBeginEndDe") or ""), "D-day": dday(end),
                         "원문": ("https://www.bizinfo.go.kr" + b["pblancUrl"]) if str(b.get("pblancUrl", "")).startswith("/") else b.get("pblancUrl"), "출처": "기업마당"})
     except Exception:  # noqa: BLE001
@@ -164,7 +185,12 @@ async def upcoming_deadlines(days: Annotated[int, Field(description="오늘부�
         r2 = region.strip()[:2]
         out = [o for o in out if not o.get("지역") or "전국" in str(o["지역"]) or r2 in str(o["지역"])]
     out = sorted([o for o in out if o["D-day"] is not None and 0 <= o["D-day"] <= days], key=lambda o: o["D-day"])
-    return _wrap("kstartup", out[:30], 기간=f"오늘부터 {days}일", 포함_출처=["K-Startup"] + (["기업마당"] if S._key("BIZINFO_KEY") else []))
+    shown = out[:30]
+    more = {"안내_더있음": f"{len(out)}건 중 마감이 빠른 {len(shown)}건만 보여 줍니다(마감 {shown[-1]['마감']}까지). keyword나 region으로 좁히면 나머지를 볼 수 있습니다."} if len(out) > len(shown) else {}
+    res = _wrap("kstartup", shown, 전체=len(out), **more, 기간=f"오늘부터 {days}일", 포함_출처=["K-Startup"] + (["기업마당"] if S._key("BIZINFO_KEY") else []))
+    if any(o["출처"] == "기업마당" for o in shown):
+        res["출처"] = f"{S.SRC['kstartup']}, {S.SRC['bizinfo']}"
+    return res
 
 
 @mcp.tool(title="기업 일괄 대조 (Batch-match companies)", annotations=RO("기업 일괄 대조 (Batch-match companies)"))
@@ -239,7 +265,7 @@ async def web_benefits(request: Request) -> JSONResponse:
         found = await search_benefits(keyword=W.TOPICS[topic], region=region, limit=40)
     except Exception:  # noqa: BLE001
         return JSONResponse({"error": "정부 데이터가 잠시 응답하지 않습니다. 조금 뒤에 다시 눌러 주세요."}, status_code=503, headers=_cors(request))
-    return JSONResponse(W.payload(found["결과"]), headers=_cors(request))
+    return JSONResponse({**W.payload(found["결과"]), **({"asOf": found["기준 시각"]} if found.get("기준 시각") else {})}, headers=_cors(request))
 
 
 @mcp.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
@@ -296,6 +322,16 @@ AI_CATALOG = {
         "representativeQueries": ["Which Korean government grants can a one-year-old software company in Busan apply for this month?",
                                   "Find rent support for a 31-year-old living alone in Busan", "내가 받을 수 있는 정부 지원금 찾아줘",
                                   "이번 달에 마감하는 창업 지원사업 알려줘", "Check whether I meet each requirement of a Korean benefit program"],
+    }, {
+        "@context": "https://agenticresourcediscovery.org/context/v1",
+        "identifier": "urn:air:unicupcompany.com:jiwon-biseo:a2a",
+        "displayName": "Jiwon Biseo A2A agent (지원금 비서)",
+        "type": "application/a2a-agent-card+json",
+        "url": A2A.BASE + "/.well-known/agent-card.json",
+        "version": __version__,
+        "description": "Ask in Korean or English for Korean government benefits, startup programs and closing dates. A2A 1.0 and 0.3 over JSON-RPC. No sign-in.",
+        "tags": ["korea", "government-grants", "a2a", "정부지원금"],
+        "representativeQueries": ["Rent support for a 31-year-old living in Busan", "부산에서 창업 1년 된 회사가 낼 수 있는 창업 지원사업 찾아줘"],
     }],
 }
 
@@ -317,6 +353,8 @@ async def server_card(request: Request) -> Response:
 
 
 app = mcp.streamable_http_app()
+# 다른 회사 AI 비서용 A2A 창구: 명함(/.well-known/agent-card.json)과 묻는 주소(/a2a). 위 MCP 도구를 그대로 부른다.
+app.router.routes.extend(A2A.routes(__version__, search_benefits, search_startup_programs, upcoming_deadlines))
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")
