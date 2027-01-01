@@ -35,7 +35,7 @@ def test_routes(monkeypatch):
         assert (keyword, region) == ("청년", "부산")
         return {"결과": [ROW]}
     monkeypatch.setattr(server, "search_benefits", fake)
-    client = TestClient(server.mcp.streamable_http_app())
+    client = TestClient(server.http_app())
     assert "지원금" in client.get("/").text
     assert client.post("/api/benefits", json={"region": "부산", "topic": "young"}).json()["items"][0]["name"] == "청년 면접정장 대여사업"
     assert client.post("/api/benefits", json={"region": "달나라", "topic": "young"}).status_code == 400
@@ -58,7 +58,7 @@ def test_server_card_matches_the_running_server():
     card = r.json()
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/mcp-server-card+json")
     assert r.headers["access-control-allow-origin"] == "*"
-    assert card["version"] == server.mcp._mcp_server.version == json.loads(SERVER_JSON.read_text(encoding="utf-8"))["version"]
+    assert card["version"] == server.mcp.version == json.loads(SERVER_JSON.read_text(encoding="utf-8"))["version"]
     assert len(card["description"]) <= 100
     assert client.get("/mcp/server-card", headers={"if-none-match": r.headers["etag"]}).status_code == 304
 
