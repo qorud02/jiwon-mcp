@@ -23,6 +23,10 @@ A remote, read-only MCP server that lets any AI assistant search **South Korean 
 
 All tools are annotated `readOnlyHint: true`, `destructiveHint: false`.
 
+## Skill
+
+The server also ships a usage skill, `korea-grants-finder` (MCP Skills extension, beta). Clients that support it learn what to ask first, how to check requirements and how to present deadlines. Clients that don't keep using the tools as before.
+
 ## Try it
 
 Add the endpoint as a custom connector in Claude, ChatGPT, Cursor or any MCP client, then ask:

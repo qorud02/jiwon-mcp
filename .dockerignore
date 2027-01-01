@@ -2,3 +2,6 @@ __pycache__/
 .venv/
 tests/
 *.md
+
+# 스킬은 서버가 함께 나눠 주는 파일이라 빼지 않는다
+!app/skills/**

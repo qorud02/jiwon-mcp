@@ -2,26 +2,29 @@
 from __future__ import annotations
 import asyncio, hashlib, json, os
 from typing import Annotated
+from pathlib import Path
 from pydantic import Field
-from mcp.server.fastmcp import FastMCP
-from mcp.shared.version import SUPPORTED_PROTOCOL_VERSIONS
-from mcp.types import ToolAnnotations
+from mcp.extensions.skills.server import Skills
+from mcp.server.mcpserver import MCPServer
+from mcp_types.version import SUPPORTED_PROTOCOL_VERSIONS
+from mcp_types import ToolAnnotations
 from . import sources as S
 from . import web as W
 from . import finder as F
 from . import agent as A2A
 from .rules import NOTICE, check_benefit, check_startup, dday, last_day, now_kst, parse_day, with_period
 
-mcp = FastMCP("지원금 비서", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")), stateless_http=True, json_response=True,
-              instructions=("대한민국 정부·지자체의 혜택과 창업·중소기업 지원사업을 공식 공개 데이터로 찾고, 이용자 조건과 요건을 항목별로 대조합니다. "
-                            "모든 결과에 출처와 기준 시각을 붙입니다. 자격을 확정하지 않으며, 모르는 조건은 '확인 필요'로 남깁니다. "
-                            "나이·지역·업력 같은 조건을 모르면 추측하지 말고 이용자에게 물어보세요."))
-__version__ = "1.1.1"
-mcp._mcp_server.version = __version__  # 레지스트리·마켓에 등록한 버전과 같게 서버 정보에 표시
+__version__ = "1.2.0"  # 레지스트리·마켓에 등록한 버전과 같게 서버 정보에 표시
+SKILLS_DIR = Path(__file__).parent / "skills"
+mcp = MCPServer("지원금 비서", version=__version__,
+                instructions=("대한민국 정부·지자체의 혜택과 창업·중소기업 지원사업을 공식 공개 데이터로 찾고, 이용자 조건과 요건을 항목별로 대조합니다. "
+                              "모든 결과에 출처와 기준 시각을 붙입니다. 자격을 확정하지 않으며, 모르는 조건은 '확인 필요'로 남깁니다. "
+                              "나이·지역·업력 같은 조건을 모르면 추측하지 말고 이용자에게 물어보세요."),
+                extensions=[Skills(SKILLS_DIR)])  # 연결한 AI가 쓰는 법을 함께 읽는다
 
 
 def RO(title: str) -> ToolAnnotations:
-    return ToolAnnotations(title=title, readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=True)
+    return ToolAnnotations(title=title, read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
 Age = Annotated[int | None, Field(description="만 나이", ge=0, le=120)]
 Statuses = Annotated[list[str] | None, Field(description="해당하는 특성. 예: 근로자, 구직자, 대학생, 임산부, 농업인, 1인가구, 한부모, 다자녀, 무주택, 예비창업자, 영업중, 음식업, 제조업")]
 
@@ -352,9 +355,15 @@ async def server_card(request: Request) -> Response:
     return Response(_CARD_BODY, media_type="application/mcp-server-card+json", headers=_CARD_HEADERS)
 
 
-app = mcp.streamable_http_app()
+def http_app():
+    """옛 방식(세션 없음, JSON 응답)과 2026-07-28 방식을 같은 주소에서 받는다."""
+    return mcp.streamable_http_app(json_response=True, stateless_http=True, host="0.0.0.0")
+
+
+app = http_app()
 # 다른 회사 AI 비서용 A2A 창구: 명함(/.well-known/agent-card.json)과 묻는 주소(/a2a). 위 MCP 도구를 그대로 부른다.
 app.router.routes.extend(A2A.routes(__version__, search_benefits, search_startup_programs, upcoming_deadlines))
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
